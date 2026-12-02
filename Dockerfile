@@ -10,7 +10,7 @@ FROM public.ecr.aws/nullplatform/scopes/worker-bridge:2.0.7
 
 # OpenTofu, pinned. Keep TOFU_VERSION in sync with do_tofu's download fallback,
 # which the packaged worker never uses.
-ARG TOFU_VERSION=1.13.9
+ARG TOFU_VERSION=1.13.11
 ARG TARGETARCH
 RUN set -eu; \
     arch="${TARGETARCH:-}"; \
