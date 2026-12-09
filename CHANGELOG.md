@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/nullplatform/services-azure-cosmos-db/compare/v0.2.0...v0.2.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **deps:** update dependency opentofu/opentofu to v1.13.11 ([#15](https://github.com/nullplatform/services-azure-cosmos-db/issues/15)) ([abaab70](https://github.com/nullplatform/services-azure-cosmos-db/commit/abaab702f7bb6d470098a5953340eda773c3b0f0))
+
 ## [0.2.0](https://github.com/nullplatform/services-azure-cosmos-db/compare/v0.1.2...v0.2.0) (2026-11-24)
 
 
