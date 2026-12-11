@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/nullplatform/services-azure-cosmos-db/compare/v0.2.1...v0.3.0) (2026-12-11)
+
+
+### Features
+
+* grant link roles to the app's identity per environment ([#17](https://github.com/nullplatform/services-azure-cosmos-db/issues/17)) ([95a6002](https://github.com/nullplatform/services-azure-cosmos-db/commit/95a6002a158ac5201690cc71b2751d5d64294c80))
+
 ## [0.2.1](https://github.com/nullplatform/services-azure-cosmos-db/compare/v0.2.0...v0.2.1) (2026-12-09)
 
 
