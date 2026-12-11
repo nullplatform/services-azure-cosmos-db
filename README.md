@@ -70,6 +70,11 @@ The database name is the service slug with dashes replaced by underscores.
 `read` is the Cosmos DB Built-in Data Reader role and `read/write` the Built-in
 Data Contributor. Cosmos has no write-only built-in role.
 
+Updating a link applies its permissions again, so changing `allContainers` or
+an `accessLevel` moves the role assignments. A per-container grant does not
+allow reading the database itself (`database.Read`): an app that does needs
+`allContainers`.
+
 | Exported to the app | From |
 |---|---|
 | `COSMOS_ENDPOINT` | the account endpoint |
