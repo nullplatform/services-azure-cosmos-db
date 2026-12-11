@@ -15,8 +15,8 @@ SCOPE_ID=$(echo "$CONTEXT" | jq -r '.tags.scope_id // ""')
 SCOPE_NRN=$(echo "$CONTEXT" | jq -r '.tags.nrn // ""')
 
 # Link attributes (from link-spec schema)
-LINK_ALL_CONTAINERS=$(echo "$CONTEXT" | jq -r '.parameters.all_containers // .link.attributes.all_containers // false')
-LINK_SELECTED_CONTAINERS=$(echo "$CONTEXT" | jq -c '.parameters.target // []')
+LINK_ALL_CONTAINERS=$(echo "$CONTEXT" | jq -r '.parameters.all_containers // .parameters.allContainers // .link.attributes.all_containers // .link.attributes.allContainers // false')
+LINK_SELECTED_CONTAINERS=$(echo "$CONTEXT" | jq -c '.parameters.target // .link.attributes.target // []')
 
 # --- Configuration ---------------------------------------------------------
 # Three tiers per value: values.yaml, then the worker environment, then a
@@ -37,6 +37,9 @@ RESOURCE_GROUP=$(yaml_value resource_group_name)
 RESOURCE_GROUP="${RESOURCE_GROUP:-${COSMOS_RESOURCE_GROUP:-${RESOURCE_GROUP:-}}}"
 ENDPOINT=$(yaml_value cosmos_account_endpoint)
 ENDPOINT="${ENDPOINT:-${COSMOS_ACCOUNT_ENDPOINT:-}}"
+# Resource group of the apps' identities (np-<application id>-<environment>):
+# the one the Azure App Service scope creates them in, its scope configuration's
+# azure_resource_group. Both must point at the same group.
 APP_RESOURCE_GROUP=$(yaml_value app_resource_group_name)
 APP_RESOURCE_GROUP="${APP_RESOURCE_GROUP:-${COSMOS_APP_RESOURCE_GROUP:-$RESOURCE_GROUP}}"
 # The azurerm provider reads ARM_SUBSCRIPTION_ID; a nullplatform Azure agent

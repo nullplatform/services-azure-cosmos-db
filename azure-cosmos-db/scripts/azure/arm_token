@@ -1,0 +1,48 @@
+#!/bin/bash
+# =============================================================================
+# arm_token: prints an Azure Resource Manager access token for the identity the
+# worker runs with. Sourced; defines arm_token().
+#
+# Workload identity first (the AKS webhook injects AZURE_CLIENT_ID,
+# AZURE_TENANT_ID and AZURE_FEDERATED_TOKEN_FILE), then a service principal
+# secret (ARM_CLIENT_ID / ARM_CLIENT_SECRET / ARM_TENANT_ID, or their AZURE_*
+# names). The image ships no azure-cli. The token is never printed to the log.
+# =============================================================================
+
+arm_token() {
+  local tenant client authority response token
+  tenant="${AZURE_TENANT_ID:-${ARM_TENANT_ID:-}}"
+  authority="${AZURE_AUTHORITY_HOST:-https://login.microsoftonline.com/}"
+  authority="${authority%/}"
+  if [ -z "$tenant" ]; then
+    echo "ERROR: no Azure tenant: set AZURE_TENANT_ID or ARM_TENANT_ID on the worker" >&2
+    return 1
+  fi
+
+  if [ -n "${AZURE_FEDERATED_TOKEN_FILE:-}" ] && [ -r "$AZURE_FEDERATED_TOKEN_FILE" ]; then
+    client="${AZURE_CLIENT_ID:-${ARM_CLIENT_ID:-}}"
+    response=$(curl -sS -X POST "${authority}/${tenant}/oauth2/v2.0/token" \
+      --data-urlencode "client_id=${client}" \
+      --data-urlencode "scope=https://management.azure.com/.default" \
+      --data-urlencode "grant_type=client_credentials" \
+      --data-urlencode "client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer" \
+      --data-urlencode "client_assertion@${AZURE_FEDERATED_TOKEN_FILE}") || return 1
+  elif [ -n "${ARM_CLIENT_SECRET:-${AZURE_CLIENT_SECRET:-}}" ]; then
+    client="${ARM_CLIENT_ID:-${AZURE_CLIENT_ID:-}}"
+    response=$(curl -sS -X POST "${authority}/${tenant}/oauth2/v2.0/token" \
+      --data-urlencode "client_id=${client}" \
+      --data-urlencode "scope=https://management.azure.com/.default" \
+      --data-urlencode "grant_type=client_credentials" \
+      --data-urlencode "client_secret=${ARM_CLIENT_SECRET:-${AZURE_CLIENT_SECRET:-}}") || return 1
+  else
+    echo "ERROR: no Azure credentials: neither a workload identity token (AZURE_FEDERATED_TOKEN_FILE) nor a client secret (ARM_CLIENT_SECRET)" >&2
+    return 1
+  fi
+
+  token=$(printf '%s' "$response" | jq -r '.access_token // empty')
+  if [ -z "$token" ]; then
+    echo "ERROR: could not get an Azure token for client ${client}: $(printf '%s' "$response" | jq -r '.error_description // .error // "no access_token in the response"' | head -1)" >&2
+    return 1
+  fi
+  printf '%s' "$token"
+}
