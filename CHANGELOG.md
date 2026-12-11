@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/nullplatform/services-azure-cosmos-db/compare/v0.3.1...v0.3.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* stop echoing the link form fields in the link results ([#21](https://github.com/nullplatform/services-azure-cosmos-db/issues/21)) ([ab02ba9](https://github.com/nullplatform/services-azure-cosmos-db/commit/ab02ba9ddfe509009ac2e905b6532151b2f0caa1))
+
 ## [0.3.1](https://github.com/nullplatform/services-azure-cosmos-db/compare/v0.3.0...v0.3.1) (2026-12-11)
 
 
