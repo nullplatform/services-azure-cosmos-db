@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/nullplatform/services-azure-cosmos-db/compare/v0.3.0...v0.3.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* use snake_case keys for the containers attribute ([#19](https://github.com/nullplatform/services-azure-cosmos-db/issues/19)) ([87de5cb](https://github.com/nullplatform/services-azure-cosmos-db/commit/87de5cb9fdeb98da5cc4be8e28935c210be6b055))
+
 ## [0.3.0](https://github.com/nullplatform/services-azure-cosmos-db/compare/v0.2.1...v0.3.0) (2026-12-11)
 
 
