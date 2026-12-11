@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.4](https://github.com/nullplatform/services-azure-cosmos-db/compare/v0.3.3...v0.3.4) (2026-12-11)
+
+
+### Bug Fixes
+
+* let an allContainers link be unlinked ([#26](https://github.com/nullplatform/services-azure-cosmos-db/issues/26)) ([cc2e088](https://github.com/nullplatform/services-azure-cosmos-db/commit/cc2e08855df804702aef21cb55ddb3c177b20439))
+
 ## [0.3.3](https://github.com/nullplatform/services-azure-cosmos-db/compare/v0.3.2...v0.3.3) (2026-12-11)
 
 
