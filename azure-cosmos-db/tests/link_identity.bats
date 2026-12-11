@@ -104,3 +104,12 @@ permissions() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"invalid accessLevel"* ]]
 }
+
+@test "an unlink declares no assignment, even for an allContainers link" {
+  export SERVICE_ACTION_TYPE=delete LINK_SELECTED_CONTAINERS='[]'
+  export LINK_ALL_CONTAINERS=true RESOURCE_GROUP=rg ACCOUNT_NAME=acc DATABASE_NAME=db SUBSCRIPTION_ID=sub SERVICE_ID=s-1 OUTPUT_DIR="$(mktemp -d)"
+  unset IDENTITY_NAME IDENTITY_PRINCIPAL_ID IDENTITY_CLIENT_ID AZURE_TFSTATE_STORAGE_ACCOUNT AZURE_TFSTATE_CONTAINER
+  run bash -c 'source "$SERVICE_PATH/scripts/azure/build_permissions_context" >/dev/null && echo "$TOFU_VARIABLES" | jq -c "{all_containers, permissions, principal_id}"'
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"all_containers":false,"permissions":[],"principal_id":""}' ]
+}
