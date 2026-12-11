@@ -34,11 +34,11 @@
           "items": {
             "type": "object",
             "required": [
-              "containerName",
-              "partitionKey"
+              "container_name",
+              "partition_key"
             ],
             "properties": {
-              "containerName": {
+              "container_name": {
                 "type": "string",
                 "order": 1,
                 "title": "Container Name",
@@ -47,7 +47,7 @@
                   "create"
                 ]
               },
-              "partitionKey": {
+              "partition_key": {
                 "type": "string",
                 "order": 2,
                 "title": "Partition Key",

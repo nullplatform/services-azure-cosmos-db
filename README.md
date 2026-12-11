@@ -55,7 +55,7 @@ Exposed in the nullplatform UI when creating the service:
 
 | Parameter | Type | Description |
 |---|---|---|
-| `containers` | array, at least one | The containers of the database: `containerName` and `partitionKey` (a path such as `/customerId`) each |
+| `containers` | array, at least one | The containers of the database: `container_name` and `partition_key` (a path such as `/customerId`) each |
 
 The database name is the service slug with dashes replaced by underscores.
 `update` is a no-op today: containers are set at creation.
