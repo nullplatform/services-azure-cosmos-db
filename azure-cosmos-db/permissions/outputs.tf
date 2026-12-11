@@ -76,11 +76,3 @@ output "connection_info" {
     containers       = var.all_containers ? [] : keys(local.permissions_map)
   }
 }
-
-output "all_containers" {
-  value = var.all_containers
-}
-
-output "target" {
-  value = var.permissions
-}
