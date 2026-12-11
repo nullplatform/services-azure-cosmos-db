@@ -39,19 +39,22 @@ output "database" {
 
 output "role_assignments" {
   description = "Map of container names to their role assignment details (or database-level when all_containers is true)"
-  value = var.all_containers ? {
-    database = {
-      id           = azurerm_cosmosdb_sql_role_assignment.database_access[0].id
-      access_level = local.database_access_level
-      scope        = azurerm_cosmosdb_sql_role_assignment.database_access[0].scope
+  value = merge(
+    {
+      for v in azurerm_cosmosdb_sql_role_assignment.database_access : "database" => {
+        id           = v.id
+        access_level = local.database_access_level
+        scope        = v.scope
+      }
+    },
+    {
+      for k, v in azurerm_cosmosdb_sql_role_assignment.container_access : k => {
+        id           = v.id
+        access_level = local.permissions_map[k]
+        scope        = v.scope
+      }
     }
-    } : {
-    for k, v in azurerm_cosmosdb_sql_role_assignment.container_access : k => {
-      id           = v.id
-      access_level = local.permissions_map[k]
-      scope        = v.scope
-    }
-  }
+  )
 }
 
 output "assigned_containers" {
