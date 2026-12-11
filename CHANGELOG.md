@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.3](https://github.com/nullplatform/services-azure-cosmos-db/compare/v0.3.2...v0.3.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* apply the permissions again when a link is updated ([#23](https://github.com/nullplatform/services-azure-cosmos-db/issues/23)) ([b72c562](https://github.com/nullplatform/services-azure-cosmos-db/commit/b72c5621beed937918f541479710cc5c3fd0c769))
+* reconfigure the backend on every tofu init ([#25](https://github.com/nullplatform/services-azure-cosmos-db/issues/25)) ([666f66c](https://github.com/nullplatform/services-azure-cosmos-db/commit/666f66c7d8989e1bc67eba76cad505a5f0f6c284))
+
 ## [0.3.2](https://github.com/nullplatform/services-azure-cosmos-db/compare/v0.3.1...v0.3.2) (2026-12-11)
 
 
