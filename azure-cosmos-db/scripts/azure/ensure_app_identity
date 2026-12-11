@@ -1,0 +1,92 @@
+#!/bin/bash
+# =============================================================================
+# ensure_app_identity: makes sure the app's identity of this environment exists
+# and exports its principal id, so the link can grant roles to it.
+#
+# The identity is shared: the Azure App Service scope creates it too, with the
+# same name, resource group and tags, whichever comes first. So it lives in no
+# OpenTofu state (a link's state would delete it on unlink) and is created with
+# one idempotent call. An identity with that name but other application_id /
+# environment tags belongs to something else and stops the link. The link never
+# deletes it: the scope does, once no scope and no link of the app is left in
+# the environment (a recreated identity has a new principal id, and the roles
+# granted to the old one are lost).
+# =============================================================================
+set -euo pipefail
+
+IDENTITY_PRINCIPAL_ID=""
+IDENTITY_CLIENT_ID=""
+
+if [ "${SERVICE_ACTION_TYPE:-}" = "delete" ]; then
+  export IDENTITY_PRINCIPAL_ID IDENTITY_CLIENT_ID
+  # Sourced or executed: return when sourced, exit otherwise.
+  # shellcheck disable=SC2317
+  return 0 2>/dev/null || exit 0
+fi
+
+# shellcheck source=/dev/null
+source "$SERVICE_PATH/scripts/azure/arm_token"
+
+IDENTITY_RESOURCE_GROUP="${APP_RESOURCE_GROUP:?APP_RESOURCE_GROUP is not set}"
+API_VERSION="2023-01-31"
+ARM="https://management.azure.com"
+RG_URL="${ARM}/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/${IDENTITY_RESOURCE_GROUP}"
+IDENTITY_URL="${RG_URL}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/${IDENTITY_NAME}?api-version=${API_VERSION}"
+
+TOKEN=$(arm_token)
+
+# arm_call <method> <url> [body]: prints the body, then the HTTP status on the last line.
+arm_call() {
+  local args=(-sS -X "$1" "$2" -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" -w '\n%{http_code}')
+  [ -n "${3:-}" ] && args+=(--data "$3")
+  curl "${args[@]}"
+}
+
+RESPONSE=$(arm_call GET "$IDENTITY_URL")
+STATUS=$(printf '%s' "$RESPONSE" | tail -n1)
+BODY=$(printf '%s' "$RESPONSE" | sed '$d')
+
+case "$STATUS" in
+  200)
+    TAG_APP=$(printf '%s' "$BODY" | jq -r '.tags.application_id // ""')
+    TAG_ENV=$(printf '%s' "$BODY" | jq -r '.tags.environment // ""')
+    if [ "$TAG_APP" != "$APPLICATION_ID" ] || [ "$TAG_ENV" != "$LINK_ENVIRONMENT" ]; then
+      echo "ERROR: identity ${IDENTITY_NAME} in ${IDENTITY_RESOURCE_GROUP} exists with tags application_id='${TAG_APP}' environment='${TAG_ENV}'," >&2
+      echo "       not application_id='${APPLICATION_ID}' environment='${LINK_ENVIRONMENT}': refusing to grant roles to it" >&2
+      exit 1
+    fi
+    echo "Identity ${IDENTITY_NAME} already exists in ${IDENTITY_RESOURCE_GROUP}"
+    ;;
+  404)
+    RG_RESPONSE=$(arm_call GET "${RG_URL}?api-version=2021-04-01")
+    RG_STATUS=$(printf '%s' "$RG_RESPONSE" | tail -n1)
+    if [ "$RG_STATUS" != "200" ]; then
+      echo "ERROR: could not read resource group ${IDENTITY_RESOURCE_GROUP} (HTTP ${RG_STATUS}): $(printf '%s' "$RG_RESPONSE" | sed '$d' | jq -r '.error.message // .' 2>/dev/null | head -1)" >&2
+      exit 1
+    fi
+    LOCATION=$(printf '%s' "$RG_RESPONSE" | sed '$d' | jq -r '.location')
+    PAYLOAD=$(jq -nc --arg l "$LOCATION" --arg a "$APPLICATION_ID" --arg e "$LINK_ENVIRONMENT" \
+      '{location: $l, tags: {application_id: $a, environment: $e, managed_by: "nullplatform"}}')
+    RESPONSE=$(arm_call PUT "$IDENTITY_URL" "$PAYLOAD")
+    STATUS=$(printf '%s' "$RESPONSE" | tail -n1)
+    BODY=$(printf '%s' "$RESPONSE" | sed '$d')
+    if [ "$STATUS" != "200" ] && [ "$STATUS" != "201" ]; then
+      echo "ERROR: could not create identity ${IDENTITY_NAME} in ${IDENTITY_RESOURCE_GROUP} (HTTP ${STATUS}): $(printf '%s' "$BODY" | jq -r '.error.message // .' 2>/dev/null | head -1)" >&2
+      exit 1
+    fi
+    echo "Created identity ${IDENTITY_NAME} in ${IDENTITY_RESOURCE_GROUP} (${LOCATION})"
+    ;;
+  *)
+    echo "ERROR: could not read identity ${IDENTITY_NAME} in ${IDENTITY_RESOURCE_GROUP} (HTTP ${STATUS}): $(printf '%s' "$BODY" | jq -r '.error.message // .' 2>/dev/null | head -1)" >&2
+    exit 1
+    ;;
+esac
+
+IDENTITY_PRINCIPAL_ID=$(printf '%s' "$BODY" | jq -r '.properties.principalId // ""')
+IDENTITY_CLIENT_ID=$(printf '%s' "$BODY" | jq -r '.properties.clientId // ""')
+if [ -z "$IDENTITY_PRINCIPAL_ID" ]; then
+  echo "ERROR: identity ${IDENTITY_NAME} has no principal id" >&2
+  exit 1
+fi
+echo "   principal_id=${IDENTITY_PRINCIPAL_ID} client_id=${IDENTITY_CLIENT_ID}"
+export IDENTITY_PRINCIPAL_ID IDENTITY_CLIENT_ID

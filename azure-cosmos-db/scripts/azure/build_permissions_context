@@ -8,7 +8,27 @@ echo "Selected Containers: $LINK_SELECTED_CONTAINERS"
 echo "Database: $DATABASE_NAME"
 echo "Account: $ACCOUNT_NAME"
 echo "Resource Group: $RESOURCE_GROUP"
-echo "App name: $APP_NAME"
+echo "Identity: ${IDENTITY_NAME:-<unlink>}"
+
+# accessLevel, per container: "read" (Cosmos DB Built-in Data Reader) or
+# "read/write" (Built-in Data Contributor). Cosmos has no write-only built-in
+# role, so there is no "write". An unlink revokes whatever the state holds and
+# needs no mapping.
+PERMISSIONS='[]'
+if [ "${SERVICE_ACTION_TYPE:-}" != "delete" ]; then
+  if ! PERMISSIONS=$(echo "$LINK_SELECTED_CONTAINERS" | jq -c '
+      [ .[] | {
+          container: (.container // error("a target entry has no container")),
+          access_level: ((.access_level // .accessLevel // "read/write") as $l
+            | if $l == "read" then "read"
+              elif ($l == "read/write" or $l == "readwrite") then "readwrite"
+              else error("invalid accessLevel \($l | tojson) for container \(.container): read or read/write")
+              end)
+        } ]' 2>&1); then
+    echo "ERROR: ${PERMISSIONS}" >&2
+    exit 1
+  fi
+fi
 
 # Build tfvars for permissions module
 TOFU_VARIABLES=$(jq -n \
@@ -16,10 +36,11 @@ TOFU_VARIABLES=$(jq -n \
   --arg resource_group_name "$RESOURCE_GROUP" \
   --arg cosmos_account_name "$ACCOUNT_NAME" \
   --arg database_name "$DATABASE_NAME" \
-  --arg app_name "$APP_NAME" \
-  --arg app_resource_group_name "$APP_RESOURCE_GROUP" \
+  --arg principal_id "${IDENTITY_PRINCIPAL_ID:-}" \
+  --arg identity_name "${IDENTITY_NAME:-}" \
+  --arg identity_client_id "${IDENTITY_CLIENT_ID:-}" \
   --argjson all_containers "$LINK_ALL_CONTAINERS" \
-  --argjson permissions "$LINK_SELECTED_CONTAINERS" \
+  --argjson permissions "$PERMISSIONS" \
   '{
     subscription_id: $subscription_id,
     resource_group_name: $resource_group_name,
@@ -27,8 +48,9 @@ TOFU_VARIABLES=$(jq -n \
     database_name: $database_name,
     all_containers: $all_containers,
     permissions: $permissions,
-    app_name: $app_name,
-    app_resource_group_name: $app_resource_group_name
+    principal_id: $principal_id,
+    identity_name: $identity_name,
+    identity_client_id: $identity_client_id
   }')
 
 echo "Generated tfvars:"

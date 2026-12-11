@@ -15,10 +15,6 @@ variable "database_name" {
   type = string
 }
 
-variable "app_name" {
-  type = string
-}
-
 variable "permissions" {
   type = list(object({
     container    = string
@@ -31,7 +27,20 @@ variable "all_containers" {
   type = bool
 }
 
-variable "app_resource_group_name" {
-  description = "Resource group of the Azure Web App the link grants access to."
+variable "principal_id" {
+  description = "Principal id of the app's identity (np-<application id>-<environment>) the roles are granted to. Empty on unlink: destroy only needs the state."
   type        = string
+  default     = ""
+}
+
+variable "identity_name" {
+  description = "Name of that identity, reported in the link's results."
+  type        = string
+  default     = ""
+}
+
+variable "identity_client_id" {
+  description = "Client id of that identity, reported in the link's results."
+  type        = string
+  default     = ""
 }

@@ -13,9 +13,28 @@ output "cosmosdb_database_name" {
   value       = data.azurerm_cosmosdb_sql_database.cosmos_database.name
 }
 
-output "app_principal_id" {
-  description = "The principal ID of the web app's managed identity"
-  value       = data.azurerm_linux_web_app.app.identity[0].principal_id
+output "identity" {
+  description = "The app's identity the roles are granted to (np-<application id>-<environment>)"
+  value       = var.identity_name
+}
+
+output "identity_principal_id" {
+  description = "Principal id of that identity"
+  value       = var.principal_id
+}
+
+output "identity_client_id" {
+  description = "Client id of that identity: the AZURE_CLIENT_ID the App Service scope sets on the app"
+  value       = var.identity_client_id
+}
+
+# Exported to the app as COSMOS_ENDPOINT and COSMOS_DATABASE (links/connect.json.tpl).
+output "endpoint" {
+  value = data.azurerm_cosmosdb_account.cosmos_account.endpoint
+}
+
+output "database" {
+  value = data.azurerm_cosmosdb_sql_database.cosmos_database.name
 }
 
 output "role_assignments" {

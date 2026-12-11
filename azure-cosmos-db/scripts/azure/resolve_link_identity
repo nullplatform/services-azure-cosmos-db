@@ -1,0 +1,99 @@
+#!/bin/bash
+# =============================================================================
+# resolve_link_identity: who a link grants the roles to.
+#
+# Every app has one user-assigned managed identity per environment,
+# np-<application id>-<environment>, shared by all its scopes in that
+# environment: the Azure App Service scope attaches it to the Web App and to its
+# staging slot and sets AZURE_CLIENT_ID. The link grants its roles to that
+# identity, never to a Web App's system-assigned identity, so the new version
+# of a blue-green deployment, running in the slot, has access from its first
+# request, and a link can be made before the scope exists.
+#
+# The name follows the same rule as the gke mode of nullplatform/scopes
+# (np-<application id>-<environment>); keep them in step. The rule is injective,
+# so nothing is rewritten:
+#   1. environment = the value of the identity_dimension dimension (default
+#      "environment") of the link, or of the scope it is linked to, lowercased;
+#   2. it must be a DNS-1123 label, ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$;
+#   3. name = np-<application id>-<environment>, at most 63 characters.
+#
+# An unlink needs none of this: destroy revokes what the link's state holds,
+# even after the identity, the scopes or the app are gone.
+# =============================================================================
+set -euo pipefail
+
+IDENTITY_NAME=""
+APPLICATION_ID=""
+LINK_ENVIRONMENT=""
+
+if [ "${SERVICE_ACTION_TYPE:-}" = "delete" ]; then
+  export IDENTITY_NAME APPLICATION_ID LINK_ENVIRONMENT
+  # Sourced or executed: return when sourced, exit otherwise.
+  # shellcheck disable=SC2317
+  return 0 2>/dev/null || exit 0
+fi
+
+VALUES_FILE="$SERVICE_PATH/values.yaml"
+_yaml_value() {
+  grep -E "^${1}:" "$VALUES_FILE" 2>/dev/null | head -1 \
+    | sed -E "s/^${1}:[[:space:]]*//; s/[[:space:]]*#.*$//; s/^[\"']//; s/[\"']$//" || true
+}
+
+IDENTITY_DIMENSION=$(_yaml_value identity_dimension)
+IDENTITY_DIMENSION="${IDENTITY_DIMENSION:-${COSMOS_IDENTITY_DIMENSION:-environment}}"
+if [[ ! "$IDENTITY_DIMENSION" =~ ^[A-Za-z0-9_-]+$ ]]; then
+  echo "ERROR: invalid identity_dimension '${IDENTITY_DIMENSION}' (a dimension key: letters, digits, '_' and '-')" >&2
+  exit 1
+fi
+
+# The linking app, not the one that owns the service.
+APPLICATION_ID=$(echo "$CONTEXT" | jq -r '
+  ((.link.entity.nrn // "") | capture("application=(?<id>[0-9]+)").id) //
+  ((.link.entity_nrn // "") | capture("application=(?<id>[0-9]+)").id) //
+  .tags.application_id //
+  ((.entity_nrn // "") | capture("application=(?<id>[0-9]+)").id) //
+  "" | tostring')
+if [[ ! "$APPLICATION_ID" =~ ^[0-9]+$ ]]; then
+  echo "ERROR: could not resolve the application of link ${LINK_ID:-}" >&2
+  exit 1
+fi
+
+# The link's own dimensions (a link to dimensions), else the linked scope's,
+# from the notification or, when it carries only the scope id, from the API.
+LINK_ENVIRONMENT=$(echo "$CONTEXT" | jq -r --arg d "$IDENTITY_DIMENSION" \
+  '.link.dimensions[$d] // .link.scope.dimensions[$d] // .tags[$d] // ""')
+LINK_SCOPE_ID=$(echo "$CONTEXT" | jq -r '.link.scope.id // .link.scope_id // .tags.scope_id // "" | tostring')
+if [ -z "$LINK_ENVIRONMENT" ] && [ -n "$LINK_SCOPE_ID" ]; then
+  if [[ ! "$LINK_SCOPE_ID" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: invalid scope id '${LINK_SCOPE_ID}' on link ${LINK_ID:-}" >&2
+    exit 1
+  fi
+  if ! SCOPE_OUT=$(np scope read --id "$LINK_SCOPE_ID" --format json 2>&1); then
+    echo "ERROR: could not read scope ${LINK_SCOPE_ID} of link ${LINK_ID:-}: ${SCOPE_OUT}" >&2
+    exit 1
+  fi
+  LINK_ENVIRONMENT=$(printf '%s' "$SCOPE_OUT" | jq -r --arg d "$IDENTITY_DIMENSION" '.dimensions[$d] // ""' 2>/dev/null) || LINK_ENVIRONMENT=""
+fi
+if [ -z "$LINK_ENVIRONMENT" ]; then
+  echo "ERROR: link ${LINK_ID:-} has no '${IDENTITY_DIMENSION}' dimension: link the service to that dimension, or to a scope that has it." >&2
+  echo "       The roles go to the app's identity per '${IDENTITY_DIMENSION}' (np-<application id>-<value>)." >&2
+  exit 1
+fi
+
+_env=$(printf '%s' "$LINK_ENVIRONMENT" | LC_ALL=C tr '[:upper:]' '[:lower:]')
+if [[ ! "$_env" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]]; then
+  echo "ERROR: '${IDENTITY_DIMENSION}' value '${LINK_ENVIRONMENT}' of link ${LINK_ID:-} is not a valid name once lowercased" >&2
+  echo "       (letters, digits and '-', starting and ending with a letter or digit)" >&2
+  exit 1
+fi
+_prefix="np-${APPLICATION_ID}-"
+if [ $(( ${#_prefix} + ${#_env} )) -gt 63 ]; then
+  echo "ERROR: identity name '${_prefix}${_env}' of link ${LINK_ID:-} exceeds 63 characters" >&2
+  exit 1
+fi
+IDENTITY_NAME="${_prefix}${_env}"
+LINK_ENVIRONMENT="$_env"
+
+echo "Link ${LINK_ID:-}: roles go to the identity ${IDENTITY_NAME} (application ${APPLICATION_ID}, ${IDENTITY_DIMENSION} '${LINK_ENVIRONMENT}')"
+export IDENTITY_NAME APPLICATION_ID LINK_ENVIRONMENT

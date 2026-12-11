@@ -15,6 +15,10 @@ steps:
         type: environment
       - name: LINK_ALL_CONTAINERS
         type: environment
+      - name: LINK_SELECTED_CONTAINERS
+        type: environment
+      - name: APP_RESOURCE_GROUP
+        type: environment
       - name: LINK_TARGET
         type: environment
       - name: SUBSCRIPTION_ID
@@ -27,9 +31,24 @@ steps:
         type: environment
       - name: CONTAINERS_JSON
         type: environment
-  - name: build app name
+  - name: resolve app identity
     type: script
-    file: $SERVICE_PATH/scripts/azure/resolve_azure_context
+    file: $SERVICE_PATH/scripts/azure/resolve_link_identity
+    output:
+      - name: IDENTITY_NAME
+        type: environment
+      - name: APPLICATION_ID
+        type: environment
+      - name: LINK_ENVIRONMENT
+        type: environment
+  - name: ensure app identity
+    type: script
+    file: $SERVICE_PATH/scripts/azure/ensure_app_identity
+    output:
+      - name: IDENTITY_PRINCIPAL_ID
+        type: environment
+      - name: IDENTITY_CLIENT_ID
+        type: environment
   - name: build permissions context
     type: script
     file: $SERVICE_PATH/scripts/azure/build_permissions_context

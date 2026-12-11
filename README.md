@@ -2,8 +2,9 @@
 
 Nullplatform **dependency service** that creates a SQL database, with its
 containers, inside an existing Azure Cosmos DB account. Each application link
-grants the linked scope's managed identity a Cosmos SQL role on the containers
-it selects, so apps authenticate with Azure AD and never see an account key.
+grants the app's identity in that environment (`np-<application id>-<environment>`)
+a Cosmos SQL role on the containers it selects, so apps authenticate with Azure
+AD and never see an account key.
 
 The service lives under [`azure-cosmos-db/`](./azure-cosmos-db).
 
@@ -12,10 +13,12 @@ The service lives under [`azure-cosmos-db/`](./azure-cosmos-db).
 - Creates a Cosmos DB SQL database named after the service, with one container
   per entry of the `containers` attribute (name + partition key), via OpenTofu
 - On link, assigns the built-in Cosmos SQL roles (Data Reader / Data
-  Contributor) to the managed identity of the Azure Web App the linked scope
-  deploys to, on the selected containers or on the whole database
+  Contributor) to the app's identity in the link's environment, on the selected
+  containers or on the whole database, creating the identity if it does not
+  exist yet
 - Exposes the account endpoint, the database name and the containers as the
-  service results, and the granted containers as the link results
+  service results, and the granted containers as the link results. The link
+  exports `COSMOS_ENDPOINT` and `COSMOS_DATABASE` to the app
 - Keeps the OpenTofu state in an Azure Storage container when
   `AZURE_TFSTATE_STORAGE_ACCOUNT` / `AZURE_TFSTATE_CONTAINER` are set
   (per-service key `cosmos-db/<service_id>/`), locally otherwise
@@ -62,12 +65,40 @@ The database name is the service slug with dashes replaced by underscores.
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `allContainers` | boolean | `false` | Grant the role on the whole database instead of per container |
-| `target` | array | | Per container: `container` (one of the service's) and `accessLevel` (`read`, `write` or `read/write`) |
+| `target` | array | | Per container: `container` (one of the service's) and `accessLevel` (`read` or `read/write`) |
 
-The link resolves the Azure Web App of the linked scope by the name the Azure
-App Service scope derives (`<namespace>-<application>-<scope>-<scope id>`) and
-grants the roles to that app's system-assigned managed identity. **Links work
-for scopes of the Azure App Service type only.**
+`read` is the Cosmos DB Built-in Data Reader role and `read/write` the Built-in
+Data Contributor. Cosmos has no write-only built-in role.
+
+| Exported to the app | From |
+|---|---|
+| `COSMOS_ENDPOINT` | the account endpoint |
+| `COSMOS_DATABASE` | the database name |
+
+### Who gets the roles: the app's identity per environment
+
+Every app has one user-assigned managed identity per environment,
+`np-<application id>-<environment>`, shared by all its scopes in that
+environment. The environment is the lowercased value of the link's
+`environment` dimension (or of the linked scope's); `identity_dimension` picks
+another dimension. The name follows the same rule as the gke mode of
+nullplatform/scopes, so one convention covers every cloud.
+
+- The **Azure App Service scope** attaches it to the Web App and to its staging
+  slot and sets `AZURE_CLIENT_ID`, so `DefaultAzureCredential` picks it. The new
+  version of a blue-green deployment, running in the slot, has the roles from
+  its first request.
+- The **link** creates it if it does not exist yet (in the
+  `app_resource_group_name` group, tagged `application_id` and `environment`),
+  so a link can be made before the scope. An identity with that name and other
+  tags stops the link.
+- The link never deletes it: an unlink only removes its role assignments. The
+  scope deletes it once no scope and no link of the app is left in the
+  environment: a recreated identity gets a new principal id and loses every
+  role granted to the old one.
+
+The app needs no secret: with `AZURE_CLIENT_ID` set,
+`DefaultAzureCredential` and `COSMOS_ENDPOINT` are enough for the Cosmos SDK.
 
 ## Requirements
 
@@ -89,7 +120,7 @@ identity — needs:
 |---|---|---|
 | The Cosmos DB account | `DocumentDB Account Contributor` | creating and deleting databases and containers |
 | The Cosmos DB account | `Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments/*` | the role assignments of the links (`Cosmos DB Operator` does not include them) |
-| The Web Apps' resource group | `Reader` | resolving the linked app's managed identity |
+| The apps' identities resource group (`app_resource_group_name`) | `Managed Identity Contributor` (or `Contributor`) | reading and creating the apps' identities |
 | The tfstate Storage Account, when used | `Storage Blob Data Contributor` | reading and writing state |
 
 ### Runtime dependencies
@@ -131,8 +162,9 @@ Pick ONE release of this repository (the latest is on its [releases page](https:
             env = [
               { name = "COSMOS_ACCOUNT_NAME",     value = "<cosmos account>" },
               { name = "COSMOS_RESOURCE_GROUP",   value = "<its resource group>" },
-              # Where the Azure Web Apps of the linked scopes live; defaults to
-              # the account's resource group.
+              # Where the apps' identities live: the azure_resource_group of the
+              # Azure App Service scope configuration. Defaults to the account's
+              # resource group.
               { name = "COSMOS_APP_RESOURCE_GROUP", value = "<web apps resource group>" },
               # Optional: OpenTofu state in a Storage container instead of the worker's disk.
               { name = "AZURE_TFSTATE_STORAGE_ACCOUNT", value = "<tfstate account>" },
@@ -184,11 +216,12 @@ create. The account and its resource group are named on the worker
 `delete` destroys the database and every container in it, with their data.
 There is no final backup.
 
-### Links need an Azure App Service scope
+### Links need a scope that runs with the app's identity
 
-The link grants roles to the managed identity of the Web App named after the
-linked scope. A scope of another type (Containers on AKS, for instance) has no
-such app, and the link fails to resolve it.
+The link grants roles to `np-<application id>-<environment>`. The Azure App
+Service scope runs the app with it. A scope that does not (Containers on AKS,
+until it supports the same identity) gets a successful link and a 403 from
+Cosmos.
 
 ### Local state without a tfstate container
 

@@ -22,7 +22,14 @@ resource_group_name: ""
 # derived as https://<account>.documents.azure.com:443/.
 cosmos_account_endpoint: ""
 
-# Resource group of the Azure Web Apps the links grant access to (the link
-# assigns Cosmos SQL roles to the web app's managed identity). Otherwise from
+# Resource group of the apps' identities, np-<application id>-<environment>:
+# the user-assigned managed identities the links grant their roles to. It must
+# be the group the Azure App Service scope creates them in (its scope
+# configuration's azure_resource_group). Otherwise from
 # $COSMOS_APP_RESOURCE_GROUP, then the account's resource group.
 app_resource_group_name: ""
+
+# The dimension whose value names the app's identity (np-<application id>-<value>).
+# Must be the one the scopes name it by. Otherwise from
+# $COSMOS_IDENTITY_DIMENSION, then "environment".
+identity_dimension: ""
